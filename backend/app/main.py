@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from app.config import get_settings
 from app.database import get_engine, get_session_factory, init_db
@@ -31,16 +32,23 @@ from app.seed import seed_database
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize SQLite schema and auto-seed simulated data if database is empty."""
+    """Validate runtime config, initialize schema, and auto-seed simulated data if empty."""
+    settings = get_settings()
+    settings.validate_runtime_security()
     init_db()
     with get_session_factory()() as db:
-        seed_database(db, force_reset=False)
+        try:
+            seed_database(db, force_reset=False)
+        except IntegrityError:
+            # Handle concurrent Cloud Run instance cold-start against empty database
+            db.rollback()
     yield
 
 
 def create_app() -> FastAPI:
     """Build and configure the FastAPI application instance."""
     settings = get_settings()
+    settings.validate_runtime_security()
 
     app = FastAPI(
         title=settings.app_name,
@@ -71,13 +79,20 @@ def create_app() -> FastAPI:
 
     @app.get(f"{settings.api_prefix}/health", tags=["System"])
     def health_check() -> dict[str, object]:
-        """Return service health, SQLite connectivity, and runtime metadata."""
-        with get_engine().connect() as conn:
-            conn.execute(text("SELECT 1"))
+        """Return service health, database connectivity, and runtime metadata."""
+        try:
+            with get_engine().connect() as conn:
+                conn.execute(text("SELECT 1"))
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Database connectivity check failed.",
+            ) from exc
         return {
             "status": "ok",
             "service": settings.app_name,
             "version": settings.app_version,
+            "environment": settings.environment,
             "persistence_mode": (
                 "postgresql-persistent" if settings.is_postgres else "sqlite-ephemeral-demo"
             ),

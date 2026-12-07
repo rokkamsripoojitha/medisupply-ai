@@ -31,7 +31,13 @@ def build_engine(database_path: Path | str | None = None) -> Engine:
         url = settings.database_url.strip()
         if url.startswith("postgres://"):
             url = "postgresql://" + url[len("postgres://") :]
-        return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=10)
+        return create_engine(
+            url,
+            pool_pre_ping=True,
+            pool_size=5,
+            max_overflow=10,
+            pool_recycle=1800,
+        )
 
     if database_path is None:
         db_path = settings.resolved_database_path

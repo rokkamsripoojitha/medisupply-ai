@@ -86,26 +86,74 @@ npm run build
 
 ## Docker & Google Cloud Run Deployment
 
-### Build & Run Locally with Docker
-```bash
+### Build & Run Locally with Docker (if Docker Desktop is installed)
+```powershell
 docker build -t medisupply-ai .
-docker run -p 8080:8080 \
-  -e JWT_SECRET_KEY="replace-with-strong-random-secret" \
-  -e ADMIN_API_TOKEN="replace-with-admin-reset-token" \
+docker run -p 8080:8080 `
+  -e ENVIRONMENT=demo `
+  -e JWT_SECRET_KEY="replace-with-32-plus-char-random-secret" `
+  -e ADMIN_API_TOKEN="replace-with-admin-reset-token" `
   medisupply-ai
 ```
 
-### Persistent Cloud Run Deployment (Cloud SQL PostgreSQL)
-```bash
-gcloud run deploy medisupply-ai \
-  --source . \
-  --region us-central1 \
-  --platform managed \
-  --allow-unauthenticated \
-  --add-cloudsql-instances PROJECT_ID:REGION:INSTANCE_NAME \
-  --set-env-vars LOG_LEVEL=INFO \
-  --set-secrets DATABASE_URL=medisupply-db-url:latest,JWT_SECRET_KEY=medisupply-jwt-secret:latest,ADMIN_API_TOKEN=medisupply-admin-token:latest
-```
-On first startup against an empty PostgreSQL database, MediSupply AI initializes tables via SQLAlchemy `Base.metadata.create_all` and seeds the simulated healthcare dataset automatically if empty.
+> **If Docker is not installed locally**: Google Cloud Build builds the container remotely in the cloud directly from your local folder using `--source .` or `gcloud builds submit`—no local Docker Desktop installation is required.
 
-> **Ephemeral Demo Option**: If `DATABASE_URL` is omitted on Cloud Run, the container defaults to SQLite at `/tmp/medisupply.db`, which resets whenever Cloud Run replaces or scales instances to zero. Always configure `DATABASE_URL` (Cloud SQL PostgreSQL) for permanent production persistence.
+### Required Google Cloud APIs
+```powershell
+gcloud services enable `
+  run.googleapis.com `
+  cloudbuild.googleapis.com `
+  artifactregistry.googleapis.com `
+  sqladmin.googleapis.com `
+  secretmanager.googleapis.com
+```
+
+### Persistent Cloud Run Deployment (Cloud SQL PostgreSQL + Secret Manager)
+Run from Windows PowerShell in the project root:
+
+```powershell
+# 1. Create Cloud SQL PostgreSQL instance and database
+gcloud sql instances create medisupply-pg `
+  --database-version=POSTGRES_15 `
+  --tier=db-f1-micro `
+  --region=us-central1
+
+gcloud sql databases create medisupply --instance=medisupply-pg
+gcloud sql users create medisupply_app --instance=medisupply-pg --password="STRONG_DB_PASSWORD"
+
+# 2. Store secrets in Google Secret Manager (use -NoNewline or plain text stdin without trailing newline)
+$PROJECT_ID = (gcloud config get-value project)
+$DB_URL = "postgresql+psycopg2://medisupply_app:STRONG_DB_PASSWORD@/medisupply?host=/cloudsql/${PROJECT_ID}:us-central1:medisupply-pg"
+$JWT_SECRET = [Convert]::ToBase64String((1..48 | ForEach-Object { Get-Random -Minimum 0 -Maximum 256 }))
+$ADMIN_TOKEN = [Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Minimum 0 -Maximum 256 }))
+
+$DB_URL | gcloud secrets create medisupply-db-url --data-file=-
+$JWT_SECRET | gcloud secrets create medisupply-jwt-secret --data-file=-
+$ADMIN_TOKEN | gcloud secrets create medisupply-admin-token --data-file=-
+
+# 3. Grant Cloud Run runtime service account access to secrets and Cloud SQL Client role
+# (Default compute service account: PROJECT_NUMBER-compute@developer.gserviceaccount.com)
+
+# 4. Build in Cloud Build & Deploy to Cloud Run
+gcloud run deploy medisupply-ai `
+  --source . `
+  --region us-central1 `
+  --platform managed `
+  --port 8080 `
+  --cpu 1 `
+  --memory 1Gi `
+  --concurrency 40 `
+  --min-instances 0 `
+  --max-instances 3 `
+  --timeout 60 `
+  --allow-unauthenticated `
+  --add-cloudsql-instances "${PROJECT_ID}:us-central1:medisupply-pg" `
+  --set-env-vars "ENVIRONMENT=production,LOG_LEVEL=INFO,ALLOWED_ORIGINS=https://YOUR_SERVICE_URL.run.app" `
+  --set-secrets "DATABASE_URL=medisupply-db-url:latest,JWT_SECRET_KEY=medisupply-jwt-secret:latest,ADMIN_API_TOKEN=medisupply-admin-token:latest"
+```
+
+### Runtime Validation, Migrations & Health Check
+- **Health Check Endpoint**: Configure Cloud Run HTTP startup/liveness probes on **`/api/v1/health`** (port `8080`, checks live DB connectivity via `SELECT 1` and returns HTTP `200` or `503`).
+- **Schema & Seeding**: On first startup against an empty PostgreSQL database, MediSupply AI initializes tables via SQLAlchemy `Base.metadata.create_all` and safely seeds the simulated dataset once (`IntegrityError`-guarded for concurrent instance startups). Future table-column alterations on an existing database should add Alembic migrations.
+- **Fail-Closed Secrets**: With `ENVIRONMENT=production`, startup aborts cleanly if `JWT_SECRET_KEY` (<32 chars), wildcard `ALLOWED_ORIGINS=*`, or missing `DATABASE_URL` (unless `ALLOW_EPHEMERAL_SQLITE=true`) is detected.
+- **Ephemeral Demo Option**: To deploy a temporary demo without Cloud SQL, omit `--add-cloudsql-instances` / `DATABASE_URL` and set `ENVIRONMENT=demo` (uses SQLite at `/tmp/medisupply.db`, which resets when instances recycle or scale to zero).

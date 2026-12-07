@@ -76,3 +76,40 @@ def test_admin_endpoint_enforces_valid_token(tmp_path: Path, monkeypatch) -> Non
 
     reset_engine_cache()
     get_settings.cache_clear()
+
+
+def test_production_fails_safely_without_required_config(tmp_path: Path, monkeypatch) -> None:
+    import pytest
+
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "prod_fail.db"))
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("ALLOW_EPHEMERAL_SQLITE", "false")
+    monkeypatch.setenv("JWT_SECRET_KEY", "")
+    get_settings.cache_clear()
+    reset_engine_cache()
+
+    with pytest.raises(RuntimeError, match="JWT_SECRET_KEY"):
+        create_app()
+
+    # Valid secret still requires DATABASE_URL unless ALLOW_EPHEMERAL_SQLITE=true
+    monkeypatch.setenv("JWT_SECRET_KEY", "a-very-strong-production-secret-at-least-32-chars")
+    get_settings.cache_clear()
+    with pytest.raises(RuntimeError, match="DATABASE_URL"):
+        create_app()
+
+    # Wildcard CORS rejected in production
+    monkeypatch.setenv("ALLOW_EPHEMERAL_SQLITE", "true")
+    monkeypatch.setenv("ALLOWED_ORIGINS", "*")
+    get_settings.cache_clear()
+    with pytest.raises(RuntimeError, match="wildcard"):
+        create_app()
+
+    # Valid production config passes safely
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://medisupply.example.run.app")
+    get_settings.cache_clear()
+    app = create_app()
+    assert app.title == "MediSupply AI"
+
+    reset_engine_cache()
+    get_settings.cache_clear()
