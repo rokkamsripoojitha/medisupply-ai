@@ -217,12 +217,21 @@ def archive_or_delete_medicine(
         )
         or 0
     )
+    movement_refs = (
+        db.scalar(
+            select(func.count())
+            .select_from(InventoryMovement)
+            .where(InventoryMovement.medicine_id == medicine_id)
+        )
+        or 0
+    )
 
-    has_history = (transfer_refs + po_refs + batch_refs) > 0
+    has_history = (transfer_refs + po_refs + batch_refs + movement_refs) > 0
     if has_history and not archive_only:
         raise ConflictError(
             f"Cannot permanently delete {med.name}: referenced by {transfer_refs} transfers, "
-            f"{po_refs} purchase orders, and {batch_refs} active batches. Archive it instead to preserve audit history."
+            f"{po_refs} purchase orders, {batch_refs} active batches, and {movement_refs} stock movements. "
+            "Archive it instead to preserve audit history."
         )
 
     if archive_only or has_history:
