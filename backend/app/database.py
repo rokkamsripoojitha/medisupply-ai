@@ -36,7 +36,7 @@ def build_engine(database_path: Path | str | None = None) -> Engine:
             pool_pre_ping=True,
             pool_size=5,
             max_overflow=10,
-            pool_recycle=1800,
+            pool_recycle=300,
         )
 
     if database_path is None:

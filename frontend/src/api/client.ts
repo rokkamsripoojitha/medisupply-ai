@@ -25,7 +25,8 @@ import type {
   UserRole,
 } from "../types";
 
-const API_BASE = "/api/v1";
+const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL ?? "").trim().replace(/\/+$/, "");
+const API_BASE = `${API_ORIGIN}/api/v1`;
 const TOKEN_KEY = "medisupply_access_token";
 
 export class ApiError extends Error {
