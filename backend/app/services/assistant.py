@@ -346,7 +346,7 @@ def _build_grounded_response(
             "facility_name": resolved_fac.name if resolved_fac else None,
         },
         "disclaimer": (
-            "Answers are computed directly from live SQLite inventory records and transparent "
+            "Answers are computed directly from live database inventory records and transparent "
             "forecasting rules. No actions are executed without explicit authorized approval."
         ),
     }

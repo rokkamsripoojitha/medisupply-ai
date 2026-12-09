@@ -3,12 +3,14 @@ import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
 import App from "../App";
 import { AssistantDrawer } from "../components/assistant/AssistantDrawer";
+import { LoginModal } from "../components/auth/LoginModal";
 import { PageIntro } from "../components/common/PageIntro";
 import { RiskBadge } from "../components/common/RiskBadge";
 import { ExplainableAIDrawer } from "../components/intelligence/ExplainableAIDrawer";
-import { AuthProvider } from "../context/AuthContext";
+import { AuthProvider, useAuth } from "../context/AuthContext";
 import { MedicineDirectoryPage } from "../pages/MedicineDirectoryPage";
 import { SettingsPage } from "../pages/SettingsPage";
+import { SimulationPage } from "../pages/SimulationPage";
 import { formatCurrency, formatDays } from "../utils/formatters";
 
 describe("Formatters, badges, and PageIntro", () => {
@@ -286,6 +288,113 @@ describe("App navigation shell", () => {
     expect(
       screen.getByText("Move 40 vials of Ceftriaxone to Sierra Foothills")
     ).toBeInTheDocument();
+    expect(screen.getByText("Skip to main content")).toHaveAttribute(
+      "href",
+      "#main-content"
+    );
+
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("LoginModal & What-If Simulator workflows", () => {
+  it("autofills demo role preset and signs in cleanly", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        access_token: "tok-123",
+        user: {
+          id: 1,
+          username: "admin",
+          email: "admin@medisupply.demo",
+          full_name: "Dr. Elena Vance",
+          role: "network_admin",
+          role_label: "Network Administrator",
+          facility_id: null,
+          facility_name: null,
+        },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    function Trigger() {
+      const { openLoginModal, user } = useAuth();
+      return (
+        <>
+          <button type="button" onClick={openLoginModal}>
+            Open Login
+          </button>
+          {user && <span>Signed in user: {user.username}</span>}
+        </>
+      );
+    }
+
+    render(
+      <AuthProvider>
+        <Trigger />
+        <LoginModal />
+      </AuthProvider>
+    );
+
+    fireEvent.click(screen.getByText("Open Login"));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Network Administrator"));
+    fireEvent.click(screen.getByRole("button", { name: /^Sign In$/i }));
+
+    expect(await screen.findByText("Signed in user: admin")).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it("renders What-If Simulation results and updates on preset click", async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes("/simulation/run")) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            parameters: {
+              demand_multiplier: 1.75,
+              lead_time_delta_days: 2,
+              disrupted_facility_id: null,
+              stock_reduction_pct: 0,
+              category: null,
+              medicine_id: null,
+              horizon_days: 30,
+              enable_redistribution: true,
+            },
+            baseline: {
+              critical_stockouts: 16,
+              high_stockouts: 0,
+              total_usable_stock: 57000,
+              daily_network_demand: 1726,
+              expiry_waste_value: 8000,
+              emergency_procurement_cost: 39000,
+            },
+            simulated: {
+              critical_stockouts: 5,
+              high_stockouts: 4,
+              total_usable_stock: 57000,
+              daily_network_demand: 3021,
+              expiry_waste_value: 5200,
+              emergency_procurement_cost: 28252,
+              projected_horizon_deficit_units: 33218,
+            },
+            trajectory: [],
+            facility_impacts: [],
+            top_impacted_items: [],
+          }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => [] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<SimulationPage refreshKey={0} />);
+
+    expect(await screen.findByText("3,021/d")).toBeInTheDocument();
+    expect(screen.getByText("33,218 units")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Test Flu Surge (+75%)"));
+    const surgeLabels = await screen.findAllByText(/1\.75x/);
+    expect(surgeLabels.length).toBeGreaterThan(0);
 
     vi.unstubAllGlobals();
   });

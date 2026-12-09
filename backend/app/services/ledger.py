@@ -1,7 +1,7 @@
 """Atomic inventory, medicine catalog CRUD, CSV import, and governance audit operations."""
 
 import csv
-from datetime import date
+from datetime import date, timedelta
 import io
 import json
 import uuid
@@ -368,10 +368,24 @@ def receive_batch(
             f"{facility.name} lacks cold-chain storage required for {medicine.name}."
         )
 
+    cleaned_lot = lot_number.strip()
+    dup_lot = db.scalar(
+        select(InventoryBatch).where(
+            InventoryBatch.facility_id == facility_id,
+            InventoryBatch.medicine_id == medicine_id,
+            func.upper(InventoryBatch.lot_number) == cleaned_lot.upper(),
+            InventoryBatch.quantity > 0,
+        )
+    )
+    if dup_lot is not None:
+        raise DomainValidationError(
+            f"Batch lot '{cleaned_lot}' already exists in active stock at {facility.name}."
+        )
+
     batch = InventoryBatch(
         facility_id=facility_id,
         medicine_id=medicine_id,
-        lot_number=lot_number.strip(),
+        lot_number=cleaned_lot,
         quantity=quantity,
         reserved_quantity=0,
         manufacturing_date=manufacturing_date,
@@ -779,6 +793,10 @@ def execute_transfer(
         )
 
     # Inventory managers submit for admin approval unless authorized directly
+    if actor_role == "inventory_manager" and immediate_complete:
+        raise DomainValidationError(
+            "Inventory managers cannot bypass transfer approval."
+        )
     if submit_for_approval or (actor_role == "inventory_manager" and not immediate_complete):
         initial_status = "pending_approval"
         immediate_complete = False
@@ -1015,8 +1033,6 @@ def create_procurement_order(
             f"{facility.name} lacks cold-chain storage required for {medicine.name}."
         )
 
-    from datetime import timedelta
-
     po = ProcurementOrder(
         po_number=_generate_ref("PO"),
         facility_id=facility_id,
@@ -1083,8 +1099,6 @@ def transition_procurement_status(
 
     if new_status != "received":
         raise DomainValidationError(f"Invalid procurement status '{new_status}'.")
-
-    from datetime import timedelta
 
     medicine = db.get(Medicine, po.medicine_id)
     shelf_days = 180 if (medicine and medicine.requires_cold_chain) else 365
@@ -1168,6 +1182,8 @@ def preview_csv_import(
     error_count = 0
 
     for idx, raw in enumerate(reader, start=2):
+        if idx - 1 > 2000:
+            raise DomainValidationError("CSV import exceeds the 2,000-row safety limit.")
         norm = {k.strip().lower(): (v or "").strip() for k, v in raw.items() if k}
         errors: list[str] = []
 

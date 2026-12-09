@@ -127,7 +127,7 @@ export function AssistantDrawer({
                 MediSupply AI Assistant
               </h2>
               <p className="text-[11px] text-slate-500">
-                Grounded in live SQLite inventory &amp; forecasting engines
+                Grounded in live database inventory &amp; forecasting engines
               </p>
             </div>
           </div>

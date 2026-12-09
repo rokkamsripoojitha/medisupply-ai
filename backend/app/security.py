@@ -114,6 +114,7 @@ def decode_access_token(token: str) -> dict:
     ).digest()
 
     try:
+        header = json.loads(_b64url_decode(header_b64).decode("utf-8"))
         provided_sig = _b64url_decode(sig_b64)
         payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
     except Exception as exc:
@@ -121,6 +122,12 @@ def decode_access_token(token: str) -> dict:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Malformed authentication token.",
         ) from exc
+
+    if header.get("alg") != "HS256" or header.get("typ") != "JWT":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Unsupported token header.",
+        )
 
     if not hmac.compare_digest(provided_sig, expected_sig):
         raise HTTPException(
@@ -150,10 +157,15 @@ def get_optional_user(
             UserAccount.is_active.is_(True),
         )
     )
-    if not user:
+    if (
+        not user
+        or claims.get("uid") != user.id
+        or claims.get("role") != user.role
+        or claims.get("facility_id") != user.facility_id
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User account not found or disabled.",
+            detail="User session no longer matches active account permissions.",
         )
     return AuthenticatedUser(
         id=user.id,
@@ -232,14 +244,24 @@ def require_admin_token(
 
 
 class InMemoryRateLimiter:
-    """Sliding-window in-memory rate limiter for sensitive endpoints."""
+    """Sliding-window in-memory rate limiter with bounded bucket memory."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_keys: int = 2000) -> None:
         self._buckets: dict[str, deque[float]] = defaultdict(deque)
+        self._max_keys = max_keys
 
     def check(self, key: str, *, max_requests: int, window_seconds: int) -> None:
         now = time.monotonic()
         cutoff = now - window_seconds
+        if key not in self._buckets and len(self._buckets) >= self._max_keys:
+            expired_keys = [
+                k for k, q in self._buckets.items() if not q or q[-1] < cutoff
+            ]
+            for k in expired_keys:
+                del self._buckets[k]
+            while len(self._buckets) >= self._max_keys:
+                oldest_key = next(iter(self._buckets))
+                del self._buckets[oldest_key]
         bucket = self._buckets[key]
         while bucket and bucket[0] < cutoff:
             bucket.popleft()

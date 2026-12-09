@@ -127,6 +127,11 @@ def update_user(
         user.facility_id = payload.facility_id
     if payload.is_active is not None:
         user.is_active = payload.is_active
+    if user.role in ("hospital_admin", "inventory_manager") and user.facility_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Facility-scoped roles require an assigned facility_id.",
+        )
 
     record_audit(
         db,

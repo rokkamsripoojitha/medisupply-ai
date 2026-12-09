@@ -89,12 +89,28 @@ def create_and_execute_transfer(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Source batch not found."
         )
-    # Require authorization for source facility (or Network Admin)
-    if user.role != "network_admin" and user.facility_id not in (
-        batch.facility_id,
-        payload.target_facility_id,
-    ):
-        assert_facility_access(user, batch.facility_id)
+    # Cross-facility isolation: target facilities may only submit a transfer request
+    # for source/network admin approval; they cannot unilaterally complete or auto-approve
+    # outbound deductions from another facility's batch.
+    effective_submit = payload.submit_for_approval
+    effective_immediate = payload.immediate_complete
+    if user.role != "network_admin":
+        if user.facility_id == batch.facility_id:
+            if user.role == "inventory_manager":
+                if effective_immediate:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Inventory managers must submit transfer requests for administrator approval.",
+                    )
+                effective_submit = True
+        elif user.facility_id == payload.target_facility_id:
+            if effective_immediate or not effective_submit:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Target facilities may only submit transfer requests for source or network approval.",
+                )
+        else:
+            assert_facility_access(user, batch.facility_id)
 
     src_fac = db.get(Facility, batch.facility_id)
     tgt_fac = db.get(Facility, payload.target_facility_id)
@@ -126,8 +142,8 @@ def create_and_execute_transfer(
             estimated_transport_cost=transport_cost,
             estimated_value_saved=value_saved,
             rationale=rationale,
-            submit_for_approval=payload.submit_for_approval,
-            immediate_complete=payload.immediate_complete,
+            submit_for_approval=effective_submit,
+            immediate_complete=effective_immediate,
             actor_username=user.username,
             actor_role=user.role,
         )
@@ -210,11 +226,32 @@ def update_transfer_order_status(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Transfer order not found."
         )
-    if user.role != "network_admin" and user.facility_id not in (
-        order.source_facility_id,
-        order.target_facility_id,
-    ):
-        assert_facility_access(user, order.source_facility_id)
+    # Enforce role + facility-side permission per transition
+    if user.role != "network_admin":
+        is_source = user.facility_id == order.source_facility_id
+        is_target = user.facility_id == order.target_facility_id
+        if payload.status in ("approved", "rejected"):
+            if not is_source or user.role != "hospital_admin":
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only the source Hospital Administrator or a Network Administrator can approve or reject this transfer.",
+                )
+        elif payload.status == "in_transit":
+            if not is_source:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only the source facility or Network Administrator can dispatch a transfer in transit.",
+                )
+        elif payload.status == "completed":
+            if not (is_source or is_target):
+                assert_facility_access(user, order.source_facility_id)
+        elif payload.status == "cancelled":
+            can_cancel = is_source or (is_target and order.status == "pending_approval")
+            if not can_cancel:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Not authorized to cancel this transfer order.",
+                )
 
     try:
         updated = transition_transfer_status(

@@ -42,6 +42,18 @@ from app.services.ledger import (
 router = APIRouter(tags=["Inventory"])
 
 
+def _sanitize_csv_cell(value: object) -> str:
+    """Neutralize spreadsheet formula injection payloads on exported text cells."""
+    if value is None:
+        return ""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    text = str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{text}"
+    return text
+
+
 def _query_enriched_inventory(
     db: Session,
     *,
@@ -255,22 +267,22 @@ def export_inventory_csv(
     for r in rows:
         writer.writerow(
             [
-                r["facility_code"],
-                r["facility_name"],
-                r["medicine_sku"],
-                r["medicine_name"],
-                r["generic_name"],
-                r["category"],
-                r["lot_number"],
+                _sanitize_csv_cell(r["facility_code"]),
+                _sanitize_csv_cell(r["facility_name"]),
+                _sanitize_csv_cell(r["medicine_sku"]),
+                _sanitize_csv_cell(r["medicine_name"]),
+                _sanitize_csv_cell(r["generic_name"]),
+                _sanitize_csv_cell(r["category"]),
+                _sanitize_csv_cell(r["lot_number"]),
                 r["quantity"],
                 r["reserved_quantity"],
                 r["unreserved_quantity"],
-                r["manufacturing_date"] or "",
-                r["expiry_date"],
+                _sanitize_csv_cell(r["manufacturing_date"] or ""),
+                _sanitize_csv_cell(r["expiry_date"]),
                 r["days_to_expiry"],
-                r["supplier_name"],
-                r["status"],
-                r["facility_risk_level"],
+                _sanitize_csv_cell(r["supplier_name"]),
+                _sanitize_csv_cell(r["status"]),
+                _sanitize_csv_cell(r["facility_risk_level"]),
             ]
         )
 
@@ -288,6 +300,11 @@ def preview_import(
     db: Session = Depends(get_db),
 ) -> dict:
     """Validate bulk CSV inventory upload and preview rows before committing."""
+    if user.role != "network_admin" and user.facility_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Facility-scoped account lacks an assigned facility.",
+        )
     restricted = None if user.role == "network_admin" else user.facility_id
     try:
         return preview_csv_import(
@@ -304,6 +321,11 @@ def commit_import(
     db: Session = Depends(get_db),
 ) -> dict:
     """Commit validated CSV inventory batches atomically."""
+    if user.role != "network_admin" and user.facility_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Facility-scoped account lacks an assigned facility.",
+        )
     restricted = None if user.role == "network_admin" else user.facility_id
     try:
         return commit_csv_import(

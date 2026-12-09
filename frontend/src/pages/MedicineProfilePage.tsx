@@ -90,17 +90,17 @@ export function MedicineProfilePage({ refreshKey }: { refreshKey: number }) {
           <p className="mt-1 font-semibold capitalize text-slate-900">{medicine.criticality}</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs">
-          <span className="text-slate-500">Storage Requirement</span>
-          <p className="mt-1 inline-flex items-center gap-1 font-semibold text-slate-900">
+          <span className="block text-slate-500">Storage Requirement</span>
+          <div className="mt-1.5 flex items-center gap-1.5 font-semibold text-slate-900">
             {medicine.requires_cold_chain ? (
               <>
-                <Snowflake className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
-                2–8°C Cold Chain
+                <Snowflake className="h-3.5 w-3.5 shrink-0 text-sky-600" aria-hidden="true" />
+                <span>2–8°C Cold Chain</span>
               </>
             ) : (
-              "Controlled Ambient"
+              <span>Controlled Ambient</span>
             )}
-          </p>
+          </div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs">
           <span className="text-slate-500">Default Supplier</span>

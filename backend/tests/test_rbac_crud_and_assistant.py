@@ -312,7 +312,7 @@ def test_user_facility_management_and_two_step_transfer_approval(seeded_db: Sess
     order_id = req_tr.json()["id"]
     assert req_tr.json()["status"] == "pending_approval"
 
-    # Inventory manager cannot approve own pending request -> 400
+    # Inventory manager cannot approve own pending request -> 403
     deny_mgr = asyncio.run(
         _api(
             "PATCH",
@@ -321,7 +321,7 @@ def test_user_facility_management_and_two_step_transfer_approval(seeded_db: Sess
             token=manager_token,
         )
     )
-    assert deny_mgr.status_code == 400
+    assert deny_mgr.status_code == 403
 
     # Network admin approves -> approved
     approve_admin = asyncio.run(

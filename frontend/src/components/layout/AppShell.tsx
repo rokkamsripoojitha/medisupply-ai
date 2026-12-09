@@ -309,6 +309,12 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen w-full bg-canvas text-ink">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-brand-600 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       {/* Desktop Sticky Sidebar (~252px expanded) */}
       <aside
         className={`hidden shrink-0 transition-all duration-200 lg:sticky lg:top-0 lg:block lg:h-screen ${
@@ -470,7 +476,9 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="w-full flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main id="main-content" tabIndex={-1} className="w-full flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8">
+          {children}
+        </main>
       </div>
     </div>
   );

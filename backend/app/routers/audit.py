@@ -22,7 +22,8 @@ def list_audit_logs(
     facilities = {f.id: f.name for f in db.scalars(select(Facility))}
     stmt = select(AuditLog).order_by(AuditLog.id.desc()).limit(limit)
     if action:
-        stmt = stmt.where(AuditLog.action.ilike(f"%{action}%"))
+        escaped = action.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        stmt = stmt.where(AuditLog.action.ilike(f"%{escaped}%", escape="\\"))
     if facility_id is not None:
         stmt = stmt.where(AuditLog.facility_id == facility_id)
 

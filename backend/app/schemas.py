@@ -1,13 +1,28 @@
 """Pydantic v2 request/response validation schemas for MediSupply AI."""
 
 from datetime import date
+import re
 from typing import Any, Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _strip_required(value: str) -> str:
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError("Field cannot be blank or whitespace only.")
+    return cleaned
 
 
 class LoginRequest(BaseModel):
     identifier: str = Field(min_length=2, max_length=160)
     password: str = Field(min_length=4, max_length=128)
+
+    @field_validator("identifier")
+    @classmethod
+    def _clean_identifier(cls, v: str) -> str:
+        return _strip_required(v)
 
 
 class MedicineCreateRequest(BaseModel):
@@ -29,6 +44,14 @@ class MedicineCreateRequest(BaseModel):
     default_lead_time_days: int = Field(default=5, ge=1, le=90)
     min_transfer_shelf_life_days: int = Field(default=14, ge=1, le=365)
     default_supplier: str = Field(min_length=2, max_length=120)
+
+    @field_validator("sku", "name", "generic_name", "category", "unit_of_measure", "default_supplier")
+    @classmethod
+    def _clean_fields(cls, v: str) -> str:
+        cleaned = _strip_required(v)
+        if len(cleaned) < 2 and len(v) >= 2:
+            raise ValueError("Value must contain at least 2 non-whitespace characters.")
+        return cleaned
 
 
 class MedicineUpdateRequest(BaseModel):
@@ -67,6 +90,14 @@ class BatchCreateRequest(BaseModel):
     expiry_date: date
     supplier_name: str = Field(default="", max_length=120)
     notes: str = Field(default="Manual batch receipt", max_length=255)
+
+    @field_validator("lot_number")
+    @classmethod
+    def _clean_lot(cls, v: str) -> str:
+        cleaned = _strip_required(v)
+        if len(cleaned) < 2:
+            raise ValueError("lot_number must be at least 2 non-whitespace characters.")
+        return cleaned
 
 
 class DispenseRequest(BaseModel):
@@ -128,6 +159,19 @@ class UserCreateRequest(BaseModel):
     role: Literal["network_admin", "hospital_admin", "inventory_manager", "viewer"]
     facility_id: int | None = Field(default=None, gt=0)
     password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("username", "full_name")
+    @classmethod
+    def _clean_user_strings(cls, v: str) -> str:
+        return _strip_required(v)
+
+    @field_validator("email")
+    @classmethod
+    def _validate_email(cls, v: str) -> str:
+        cleaned = _strip_required(v).lower()
+        if not _EMAIL_RE.match(cleaned):
+            raise ValueError("Invalid email address format.")
+        return cleaned
 
 
 class UserUpdateRequest(BaseModel):

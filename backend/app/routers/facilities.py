@@ -35,8 +35,11 @@ def list_facilities(db: Session = Depends(get_db)) -> list[dict]:
     units_by_fac: dict[int, int] = defaultdict(int)
     value_by_fac: dict[int, float] = defaultdict(float)
     for b in batches:
+        med = medicines.get(b.medicine_id)
+        if not med or med.is_archived:
+            continue
         units_by_fac[b.facility_id] += b.quantity
-        value_by_fac[b.facility_id] += b.quantity * medicines[b.medicine_id].unit_cost
+        value_by_fac[b.facility_id] += b.quantity * med.unit_cost
 
     risk_counts: dict[int, dict[str, int]] = defaultdict(
         lambda: {"critical": 0, "high": 0, "moderate": 0, "healthy": 0}
