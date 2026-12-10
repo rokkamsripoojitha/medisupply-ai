@@ -22,6 +22,8 @@ export function RiskBadge({ level }: { level: RiskLevel }) {
 
   return (
     <span
+      role="status"
+      aria-label={`Risk level: ${meta.label}`}
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
     >
       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

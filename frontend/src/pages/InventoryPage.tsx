@@ -754,7 +754,8 @@ export function InventoryPage({
                       <button
                         type="button"
                         onClick={() => toggleSort("medicine_name")}
-                        className="inline-flex items-center gap-1 hover:text-ink"
+                        aria-sort={sortBy === "medicine_name" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+                        className="inline-flex items-center gap-1 hover:text-ink focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 rounded"
                       >
                         Medicine &amp; Batch Number <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
                       </button>
@@ -763,7 +764,8 @@ export function InventoryPage({
                       <button
                         type="button"
                         onClick={() => toggleSort("facility_name")}
-                        className="inline-flex items-center gap-1 hover:text-ink"
+                        aria-sort={sortBy === "facility_name" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+                        className="inline-flex items-center gap-1 hover:text-ink focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 rounded"
                       >
                         Hospital or Clinic <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
                       </button>
@@ -772,7 +774,8 @@ export function InventoryPage({
                       <button
                         type="button"
                         onClick={() => toggleSort("unreserved_quantity")}
-                        className="inline-flex items-center gap-1 hover:text-ink"
+                        aria-sort={sortBy === "unreserved_quantity" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+                        className="inline-flex items-center gap-1 hover:text-ink focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 rounded"
                       >
                         Usable Units (Total) <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
                       </button>
@@ -781,7 +784,8 @@ export function InventoryPage({
                       <button
                         type="button"
                         onClick={() => toggleSort("expiry_date")}
-                        className="inline-flex items-center gap-1 hover:text-ink"
+                        aria-sort={sortBy === "expiry_date" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
+                        className="inline-flex items-center gap-1 hover:text-ink focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 rounded"
                       >
                         Expiry Date <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
                       </button>

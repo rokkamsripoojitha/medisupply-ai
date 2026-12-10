@@ -116,7 +116,7 @@ export function AssistantPage() {
           </div>
         )}
 
-        <div className="max-h-[480px] min-h-[320px] space-y-4 overflow-y-auto p-5">
+        <div className="max-h-[480px] min-h-[320px] space-y-4 overflow-y-auto p-5" role="log" aria-live="polite" aria-label="Assistant conversation">
           {messages.map((m) => (
             <div
               key={m.id}
